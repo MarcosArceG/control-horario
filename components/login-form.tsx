@@ -2,41 +2,67 @@
 
 import { signIn } from "next-auth/react";
 import { safeCallbackPath } from "@/lib/safe-callback-path";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
+import { useState, useSyncExternalStore } from "react";
+
+const noopSubscribe = () => () => {};
+
+/** false en el HTML del servidor; true cuando React ya controla el formulario. */
+function useHydrated() {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
+}
 
 export function LoginForm() {
-  const router = useRouter();
+  const hydrated = useHydrated();
   const searchParams = useSearchParams();
   const callbackUrl = safeCallbackPath(
     searchParams?.get("callbackUrl"),
     "/dashboard",
   );
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
 
-  function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (pending) return;
+    // Leer del DOM: el navegador puede autorrellenar antes de que cargue React.
+    const data = new FormData(e.currentTarget);
     setError(null);
-    startTransition(async () => {
+    setPending(true);
+    try {
       const res = await signIn("credentials", {
-        email,
-        password,
+        email: String(data.get("email") ?? ""),
+        password: String(data.get("password") ?? ""),
         redirect: false,
       });
-      if (res?.error) {
-        setError("Correo o contraseña incorrectos.");
+      // Sin respuesta, signIn ya está llevando al navegador a otra página.
+      if (!res) return;
+      if (res.error || !res.ok) {
+        setError(
+          res.error === "CredentialsSignin"
+            ? "Correo o contraseña incorrectos."
+            : "No se ha podido iniciar sesión. Vuelve a intentarlo.",
+        );
+        setPending(false);
         return;
       }
-      router.push(callbackUrl);
-      router.refresh();
-    });
+      // Navegación completa: la página se pide de cero, ya con la cookie de sesión.
+      window.location.assign(callbackUrl);
+    } catch (err) {
+      console.error("[login]", err);
+      setError("No se ha podido conectar. Comprueba tu conexión y vuelve a intentarlo.");
+      setPending(false);
+    }
   }
 
   return (
     <form
+      // Si se enviara sin JavaScript, que la contraseña no acabe en la URL.
+      method="post"
       onSubmit={onSubmit}
       className="mx-auto flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-slate-200/90 bg-white p-8 shadow-md shadow-slate-200/50 dark:border-slate-800 dark:bg-slate-950 dark:shadow-none"
     >
@@ -57,8 +83,6 @@ export function LoginForm() {
           type="email"
           autoComplete="email"
           required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
           className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-900 outline-none ring-blue-500/50 focus:border-blue-300 focus:ring-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         />
       </label>
@@ -71,8 +95,6 @@ export function LoginForm() {
           type="password"
           autoComplete="current-password"
           required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
           className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-900 outline-none ring-blue-500/50 focus:border-blue-300 focus:ring-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         />
       </label>
@@ -83,10 +105,10 @@ export function LoginForm() {
       ) : null}
       <button
         type="submit"
-        disabled={pending}
+        disabled={!hydrated || pending}
         className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-md shadow-blue-600/25 transition hover:bg-blue-700 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:bg-blue-500 dark:hover:bg-blue-400 dark:shadow-none"
       >
-        {pending ? "Entrando…" : "Continuar"}
+        {!hydrated ? "Cargando…" : pending ? "Entrando…" : "Continuar"}
       </button>
     </form>
   );
