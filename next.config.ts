@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname),
   /** Los navegadores piden /favicon.ico por defecto; servimos el mismo PNG que PWA. */
   async rewrites() {
-    return [{ source: "/favicon.ico", destination: "/icono.png" }];
+    return [{ source: "/favicon.ico", destination: "/pestana.png" }];
   },
 };
 

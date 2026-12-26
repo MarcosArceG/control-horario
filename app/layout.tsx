@@ -40,8 +40,8 @@ export const metadata: Metadata = {
     "Triclock: control horario con correcciones y registro de actividad.",
   applicationName: "Triclock",
   icons: {
-    icon: [{ url: "/icono.png", type: "image/png", sizes: "32x32" }],
-    shortcut: "/icono.png",
+    icon: [{ url: "/pestana.png", type: "image/png", sizes: "96x96" }],
+    shortcut: "/pestana.png",
     apple: [{ url: "/icono.png", type: "image/png", sizes: "180x180" }],
   },
   formatDetection: {
